@@ -45,13 +45,11 @@ const ABOUT = [
   ['sparkle', 'AI in production', 'Suggested IELTS Writing and Speaking bands from OpenAI, Anthropic, Gemini and DeepSeek models, and an AI agent that builds websites.'],
   ['wifi', 'Offline-first, cross-platform', 'One monorepo for web, Tauri desktop and Expo mobile. TellyPOS keeps selling without internet and syncs when it is back.'],
   ['upload', 'Data pipelines at scale', 'A staged CSV member import with preflight checks, a paced job queue and invitations through Amazon SES, plus member export.'],
-  ['plug', 'Public APIs', 'Agency and community Admin APIs with scoped keys, signed webhooks, idempotent writes and OpenAPI docs.'],
+  ['plug', 'Public APIs and webhooks', 'Agency and community Admin APIs with scoped keys, signed webhooks, idempotent writes and OpenAPI docs.'],
   ['card', 'Payments and billing', 'Checkout, installments, upgrade offers, add-ons and AppSumo licences, with Stripe, bKash, Nagad and SSLCommerz.'],
   ['globe', 'Internationalisation', 'Over 70 languages, translations served from a CDN with memory and Redis caching, and right-to-left layouts.'],
-  ['chat', 'Community and real-time', 'Feeds, cross-channel posts, moderation and reports, chat rooms, DMs and voice notes.'],
-  ['gauge', 'Performance', 'Keyset pagination, targeted indexes, batched and paced writes, and bounded caches.'],
-  ['check', 'Engineering discipline', 'Tests, code review and written decision records (ADRs) for the rules a team shares.'],
-];
+  ['gauge', 'Performance and quality', 'Keyset pagination, targeted indexes and bounded caches, with tests, code review and decision records on every change.'],
+]
 
 // Experience: newest first. Bullets are drawn muted with **bold** lead-ins.
 const EXPERIENCE = [
@@ -68,9 +66,9 @@ const EXPERIENCE = [
     org: 'Pxlhut', mark: 'PX', role: 'Founder & CEO', dates: 'Jan 2020 – Present',
     points: [
       'Founded an independent software studio in Sylhet that **builds and runs its own apps** for local businesses',
-      'Lead engineer on the Pxlhut platform: **4,300+ commits** in 2026 across Institify, TellyPOS and Forge, an AI website builder',
+      'Lead engineer on the Pxlhut platform: **4,300+ commits** in 2026 across Institify, TellyPOS and Forge (AI site builder)',
       'Shipped **TellyPOS** (web, desktop, mobile, offline) and **Institify** (web, exam kiosk, mobile), both live',
-      'Client work: payments and deployment for **Ummah Hands**, the question builder and exam flow for **Mastermind Portal**',
+      'Client work: payments and deploys for **Ummah Hands**, and the exam builder for **Mastermind Portal**',
     ],
   },
 ];
@@ -83,6 +81,9 @@ const PROJECTS = [
   { name: 'Ummah Hands', org: 'Client', text: 'Charity and donation platform. My part: SSLCommerz payments, deployment and proxy setup, and admin features.', stack: ['Express', 'Prisma', 'BullMQ', 'Next.js'] },
   { name: 'Mastermind Portal', org: 'Client', text: 'Online exam portal. My part: the question builder, the exam and submission flow, highlights and notes, and Docker deploys.', stack: ['NestJS', 'Prisma', 'React', 'Docker'] },
 ];
+
+// Live product sites, linked under Featured work (the cards themselves are one image).
+const PRODUCT_LINKS = [['EzyCourse', 'https://ezycourse.com'], ['EzyCommunity', 'https://ezycommunity.com'], ['TellyPOS', 'https://tellypos.com'], ['Institify', 'https://institify.com']];
 
 const OPEN_SOURCE = [
   { name: 'Brandrail', repo: 'pxlhut/brandrail', text: 'Brand theming for white-label platforms: one hex in, a light and dark token tree out, with APCA-checked contrast and per-tenant controls.', lang: ['TypeScript', '3178C6'] },
@@ -133,7 +134,6 @@ const fmt = (n) => n.toLocaleString('en-US');
 const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
 const r1 = (n) => Math.round(n * 10) / 10;
 const iso = (d) => d.toISOString().slice(0, 10);
-const addDays = (s, n) => iso(new Date(Date.parse(s) + n * 864e5));
 const dayLabel = (s, year = false) => {
   const [y, m, d] = s.split('-').map(Number);
   return `${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ''}`;
@@ -155,7 +155,14 @@ function wrap(s, maxW, size, weight) {
     if (line && tw(next, size, weight) > maxW) { lines.push(line); line = word; } else line = next;
   }
   if (line) lines.push(line);
-  return lines;
+  return unorphan(lines.map((l) => l.split(' ')), (words) => tw(words.join(' '), size, weight) <= maxW).map((l) => l.join(' '));
+}
+
+// Typesetting: never leave one word alone on the last line when the line above can spare one.
+function unorphan(lines, fits) {
+  if (lines.length < 2 || lines.at(-1).length > 1 || lines.at(-2).length < 3) return lines;
+  const moved = [lines.at(-2).at(-1), ...lines.at(-1)];
+  return fits(moved) ? [...lines.slice(0, -2), lines.at(-2).slice(0, -1), moved] : lines;
 }
 
 // Rich text: **bold** runs. Words keep their weight through wrapping; each line is one <text>
@@ -178,7 +185,8 @@ function richWrap(src, maxW, size) {
     lines.at(-1).push(word);
     width += ww;
   }
-  return lines;
+  const widthOf = (words) => words.reduce((n, word, i) => n + tw(`${i ? ' ' : ''}${word.w}`, size, word.bold ? 700 : 400), 0);
+  return unorphan(lines, (words) => widthOf(words) <= maxW);
 }
 
 function richLine(x, y, words, size, color, boldColor) {
@@ -304,15 +312,13 @@ async function fetchData() {
   for (const d of lastYear) byDate.set(d.date, d);
   const all = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-  // Streaks: the current one may end yesterday while today is still empty.
+  // The longest run of days with at least one contribution.
   let longest = { len: 0 }, run = { len: 0 };
   for (const d of all) {
     if (d.count > 0) run = run.len ? { ...run, len: run.len + 1, end: d.date } : { len: 1, start: d.date, end: d.date };
     else run = { len: 0 };
     if (run.len > longest.len) longest = run;
   }
-  const last = all.at(-1);
-  const current = run.len && (run.end === today || run.end === addDays(today, -1)) ? run : { len: 0 };
 
   // The last 12 months as calendar months, oldest first.
   const months = [];
@@ -324,14 +330,19 @@ async function fetchData() {
   }
 
   const sum = (days) => days.reduce((s, d) => s + d.count, 0);
+  // Weekday rhythm over the last 12 months, Monday first.
+  const weekdays = Array(7).fill(0);
+  for (const d of lastYear) weekdays[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7] += d.count;
   return {
     today,
-    todayCount: last.count,
     yearTotal: sum(lastYear),
     perYear: years.map(([y, days]) => ({ year: y, count: sum(days.filter((d) => d.date <= today)) })),
     allTime: sum(all),
-    current,
     longest,
+    streakDays: longest.len ? all.filter((d) => d.date >= longest.start && d.date <= longest.end) : [],
+    activeDays: lastYear.filter((d) => d.count > 0).length,
+    totalDays: lastYear.length,
+    weekdays,
     months,
     recent: all.slice(-30),
     views: await profileViews(),
@@ -416,15 +427,15 @@ function hero(t, phone) {
   return svg(W, Math.ceil(y + 2), alt, body);
 }
 
-// Four cards: the last 12 months, the current streak, the longest streak, all time.
+// Four cards: the last 12 months, active days, the longest streak, all time.
 function stats(t, phone, d) {
   const W = WIDTH[phone ? 'phone' : 'desktop'];
   const cols = phone ? 2 : 4, ch = phone ? 150 : 156, cw = W / cols;
   const big = phone ? 26 : 32, ip = phone ? 16 : P;
   const cards = [
     { label: 'Last 12 months', value: fmt(d.yearTotal), sub: 'contributions', chart: monthBars },
-    { label: 'Current streak', value: plural(d.current.len, 'day'), sub: d.current.len ? `since ${dayLabel(d.current.start)}` : 'starts with the next commit', chart: lastDays },
-    { label: 'Longest streak', value: plural(d.longest.len, 'day'), sub: d.longest.len ? `${dayLabel(d.longest.start)} – ${dayLabel(d.longest.end, true)}` : 'none yet', chart: timeline },
+    { label: 'Active days', value: `${fmt(d.activeDays)} days`, sub: `of the last ${fmt(d.totalDays)}`, chart: weekdayBars },
+    { label: 'Longest streak', value: plural(d.longest.len, 'day'), sub: d.longest.len ? `${dayLabel(d.longest.start)} – ${dayLabel(d.longest.end, true)}` : 'none yet', chart: streakBars },
     { label: 'All time', value: fmt(d.allTime), sub: `contributions since ${SINCE}`, chart: yearBars },
   ];
   const rows = Array.from({ length: Math.ceil(cards.length / cols) }, (_, i) => ({ y: TITLE_H + i * ch, h: ch }));
@@ -436,7 +447,7 @@ function stats(t, phone, d) {
       + text(x + ip, y + 28 + big + 27, c.sub, { size: 12.5, fill: t.muted })
       + c.chart(t, x + ip, y + ch - 50, cw - ip * 2, 30, d);
   });
-  const alt = `On GitHub: ${fmt(d.yearTotal)} contributions in the last 12 months, a ${plural(d.current.len, 'day')} current streak, longest streak ${plural(d.longest.len, 'day')}, ${fmt(d.allTime)} contributions since ${SINCE}.`;
+  const alt = `On GitHub: ${fmt(d.yearTotal)} contributions in the last 12 months, active on ${fmt(d.activeDays)} of the last ${fmt(d.totalDays)} days, longest streak ${plural(d.longest.len, 'day')}, ${fmt(d.allTime)} contributions since ${SINCE}.`;
   return svg(W, TITLE_H + rows.length * ch + 1, alt, body);
 }
 
@@ -452,28 +463,31 @@ function monthBars(t, x, y, w, h, d) {
   return out + text(x, y + h + 12, d.months[0].label, { size: 11.5, fill: t.faint }) + text(x + w, y + h + 12, d.months[11].label, { size: 11.5, fill: t.faint, anchor: 'end' });
 }
 
-function levelOf(count, max) {
-  if (!count) return 0;
-  return Math.min(4, 1 + Math.floor((count / Math.max(1, max)) * 3.999));
-}
-
-function lastDays(t, x, y, w, h, d) {
-  const days = d.recent.slice(-14), max = Math.max(...days.map((x) => x.count));
-  const gap = 3, s = (w - gap * 13) / 14, sy = y + (h - s) / 2;
+// Contributions by weekday, the busiest day in the accent colour.
+function weekdayBars(t, x, y, w, h, d) {
+  const max = Math.max(1, ...d.weekdays), top = d.weekdays.indexOf(max);
+  const gap = 5, bw = (w - gap * 6) / 7, hh = h - 4;
   let out = '';
-  days.forEach((day, i) => { out += rect(x + i * (s + gap), sy, s, s, t.heat[levelOf(day.count, max)], { r: 2 }); });
-  return out + text(x, y + h + 12, dayLabel(days[0].date), { size: 11.5, fill: t.faint }) + text(x + w, y + h + 12, 'Today', { size: 11.5, fill: t.faint, anchor: 'end' });
+  d.weekdays.forEach((n, i) => {
+    const bh = Math.max(3, (n / max) * hh), bx = x + i * (bw + gap);
+    out += rect(bx, y + hh - bh, bw, bh, i === top ? t.accent : t.heat[2], { r: 2 })
+      + text(bx + bw / 2, y + h + 12, 'MTWTFSS'[i], { size: 11, fill: t.faint, anchor: 'middle' });
+  });
+  return out;
 }
 
-function timeline(t, x, y, w, h, d) {
-  const start = Date.parse(`${SINCE}-01-01`), end = Date.parse(d.today), span = end - start;
-  const at = (s) => x + ((Date.parse(s) - start) / span) * w;
-  let out = rect(x, y + h / 2 - 4, w, 8, t.track, { r: 4 });
-  if (d.longest.len) {
-    const x1 = at(d.longest.start), x2 = Math.max(x1 + 8, at(d.longest.end));
-    out += rect(x1, y + h / 2 - 4, x2 - x1, 8, t.accent, { r: 4 });
-  }
-  return out + text(x, y + h + 12, String(SINCE), { size: 11.5, fill: t.faint }) + text(x + w, y + h + 12, 'Today', { size: 11.5, fill: t.faint, anchor: 'end' });
+// One bar per day of the longest streak.
+function streakBars(t, x, y, w, h, d) {
+  const days = d.streakDays;
+  if (!days.length) return '';
+  const max = Math.max(1, ...days.map((x) => x.count)), gap = days.length > 60 ? 1 : 2;
+  const bw = (w - gap * (days.length - 1)) / days.length, hh = h - 4;
+  let out = '';
+  days.forEach((day, i) => {
+    const bh = Math.max(2, (day.count / max) * hh);
+    out += rect(x + i * (bw + gap), y + hh - bh, bw, bh, t.heat[2], { r: Math.min(1.5, bw / 2) });
+  });
+  return out + text(x, y + h + 12, dayLabel(days[0].date), { size: 11.5, fill: t.faint }) + text(x + w, y + h + 12, dayLabel(days.at(-1).date), { size: 11.5, fill: t.faint, anchor: 'end' });
 }
 
 function yearBars(t, x, y, w, h, d) {
@@ -709,6 +723,7 @@ async function main() {
     panel('experience', experience),
     '<br><br>',
     panel('projects', projects),
+    `<sub>${PRODUCT_LINKS.map(([name, href]) => `<a href="${href}">${name}</a>`).join(' · ')}</sub>`,
     '<br><br>',
     panel('open-source', openSource),
     `<sub>${OPEN_SOURCE.map((o) => `<a href="https://github.com/${o.repo}">${o.name}</a>`).join(' · ')}</sub>`,
@@ -726,7 +741,7 @@ async function main() {
   for (const f of readdirSync(ASSETS)) if (f.endsWith('.svg') && !FILES[f]) rmSync(join(ASSETS, f));
   for (const [f, body] of Object.entries(FILES)) writeFileSync(join(ASSETS, f), body);
   writeFileSync(join(ROOT, 'README.md'), readme);
-  console.log(`README.md and ${Object.keys(FILES).length} SVGs written: ${fmt(d.yearTotal)} contributions in the last year, streak ${d.current.len}, longest ${d.longest.len}.`);
+  console.log(`README.md and ${Object.keys(FILES).length} SVGs written: ${fmt(d.yearTotal)} contributions in the last year, active on ${d.activeDays} of ${d.totalDays} days, longest streak ${d.longest.len}.`);
 }
 
 await main();
